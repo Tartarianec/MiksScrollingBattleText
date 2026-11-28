@@ -1,5 +1,12 @@
 # Changelog
 
+## v12.061
+
+- Fixed the Add custom font dialog on Forever so valid fonts can be added
+  when the client applies them but reports a load failure.
+- GitHub releases now include the same addon ZIP published to CurseForge,
+  so CurseBreaker can install MSBT directly from GitHub.
+
 ## v12.060
 
 - On Forever, Plainsrunning and Demonic Knowledge gain and fade alerts are
