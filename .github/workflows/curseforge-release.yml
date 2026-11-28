@@ -16,12 +16,12 @@ permissions:
   contents: read
 
 jobs:
-  upload:
+  package:
     runs-on: ubuntu-latest
-    env:
-      ADDON_NAME: MikScrollingBattleText
-      CURSEFORGE_PROJECT_ID: "1488089"
-      CURSEFORGE_UPLOAD_URL: https://wow.curseforge.com/api/projects/1488089/upload-file
+    outputs:
+      toc_version: ${{ steps.version.outputs.toc_version }}
+      version: ${{ steps.version.outputs.version }}
+      zip_name: ${{ steps.package.outputs.zip_name }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -68,18 +68,41 @@ jobs:
           echo "zip_path=${MSBT_RELEASE_ZIP}" >> "${GITHUB_OUTPUT}"
           echo "zip_name=$(basename "${MSBT_RELEASE_ZIP}")" >> "${GITHUB_OUTPUT}"
 
+      - name: Upload packaged zip as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.zip_name }}
+          path: ${{ steps.package.outputs.zip_path }}
+          if-no-files-found: error
+
+  publish_curseforge:
+    needs: package
+    runs-on: ubuntu-latest
+    env:
+      CURSEFORGE_UPLOAD_URL: https://wow.curseforge.com/api/projects/1488089/upload-file
+      ZIP_NAME: ${{ needs.package.outputs.zip_name }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
       - name: Build changelog metadata
-        id: metadata
         shell: bash
         run: |
           python scripts/build_curseforge_metadata.py \
-            --version "${{ steps.version.outputs.version }}" \
+            --version "${{ needs.package.outputs.version }}" \
             --changelog CHANGELOG.md \
             --output dist/curseforge-metadata.json \
             --game-version Retail \
             --game-version 12.1.5 \
             --game-version 12.1.0 \
             --game-version 1.60.1
+
+      - name: Download verified addon zip
+        if: github.event_name == 'push' || inputs.upload_to_curseforge == true
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.package.outputs.zip_name }}
+          path: .release
 
       - name: Upload release zip to CurseForge
         if: github.event_name == 'push' || inputs.upload_to_curseforge == true
@@ -96,7 +119,7 @@ jobs:
             --request POST \
             --header "X-Api-Token: ${CF_API_TOKEN}" \
             --form "metadata=<dist/curseforge-metadata.json;type=application/json" \
-            --form "file=@${{ steps.package.outputs.zip_path }};type=application/zip" \
+            --form "file=@.release/${ZIP_NAME};type=application/zip" \
             "${CURSEFORGE_UPLOAD_URL}"
 
       - name: Dry run summary
@@ -104,12 +127,25 @@ jobs:
         shell: bash
         run: |
           echo "Manual dry run completed."
-          echo "Packaged: ${{ steps.package.outputs.zip_name }}"
-          echo "TOC version: ${{ steps.version.outputs.toc_version }}"
+          echo "Packaged: ${ZIP_NAME}"
+          echo "TOC version: ${{ needs.package.outputs.toc_version }}"
           echo "No CurseForge upload was performed."
 
-      - name: Upload packaged zip as workflow artifact
-        uses: actions/upload-artifact@v4
+  publish_github:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified addon zip
+        uses: actions/download-artifact@v4
         with:
-          name: ${{ steps.package.outputs.zip_name }}
-          path: ${{ steps.package.outputs.zip_path }}
+          name: ${{ needs.package.outputs.zip_name }}
+          path: .release
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: .release/${{ needs.package.outputs.zip_name }}
+          fail_on_unmatched_files: true

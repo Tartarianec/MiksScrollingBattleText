@@ -1,5 +1,6 @@
 import os
 import posixpath
+import re
 import tempfile
 import unittest
 from pathlib import Path, PurePosixPath
@@ -174,6 +175,40 @@ class ReleasePackagingTests(unittest.TestCase):
                         workflow.index("- name: Upload release zip to CurseForge"))
         self.assertNotIn("build_release_package.py", workflow)
         self.assertFalse((REPOSITORY_ROOT / "scripts/build_release_package.py").exists())
+
+    def test_workflow_publishes_the_verified_zip_in_independent_jobs(self):
+        # Given the workflow used for release tags and manual runs.
+        path = REPOSITORY_ROOT / ".github/workflows/curseforge-release.yml"
+        workflow = path.read_text(encoding="utf-8")
+
+        # When inspecting the job dependencies and artifact transfer.
+        defaults, job_source = workflow.split("\njobs:\n", 1)
+        sections = re.split(r"^  (\w+):\n", job_source, flags=re.MULTILINE)
+        jobs = dict(zip(sections[1::2], sections[2::2]))
+
+        # Then both publishers consume the same ZIP from the packaging job.
+        self.assertIn("package", jobs)
+        package = jobs["package"]
+        self.assertLess(package.index("- name: Verify packaged archive"),
+                        package.index("uses: actions/upload-artifact@v4"))
+        self.assertIn("path: ${{ steps.package.outputs.zip_path }}", package)
+        for name in ("publish_curseforge", "publish_github"):
+            with self.subTest(job=name):
+                publish = jobs[name]
+                self.assertIn("    needs: package\n", publish)
+                self.assertIn("uses: actions/download-artifact@v4", publish)
+                self.assertIn("name: ${{ needs.package.outputs.zip_name }}", publish)
+                self.assertNotIn("BigWigsMods/packager", publish)
+
+        # And only the tag publisher can write to GitHub.
+        self.assertIn("  contents: read", defaults)
+        self.assertNotIn("contents: write", defaults + package + jobs["publish_curseforge"])
+        github = jobs["publish_github"]
+        self.assertIn("github.event_name == 'push' && github.ref_type == 'tag'", github)
+        self.assertIn("      contents: write", github)
+        self.assertIn("fail_on_unmatched_files: true", github)
+        self.assertIn("github.event_name == 'push' || inputs.upload_to_curseforge == true",
+                      jobs["publish_curseforge"])
 
     def test_archive_gate_accepts_dependencies_media_and_license_notices(self):
         # Given
