@@ -94,10 +94,21 @@ class StaleRuntimeRemovalTests(unittest.TestCase):
         unused_helpers = {
             "MSBTMain.lua": ("SafeStringKey",),
             "MSBTParser.lua": ("SafeRegisterEvent", "deferredRegisterTicker"),
+            "Components/LootNotifications.lua": ("local qualityColor",),
+            "Display/AnimationEngine.lua": (
+                "local string_find", "DEFAULT_SOUND_PATH",
+            ),
+            "Display/AnimationStyles.lua": ("local math_max",),
+            "Display/ScrollAreas.lua": ("function ScrollAreas:ResolveKey",),
+            "MSBTProfiles.lua": (
+                "local string_format", "local IsCataClassic", "PET_SPACE",
+                "TARGET_TARGET", "SPELLID_ELUSIVE_BREW",
+            ),
             "MSBTOptions/MSBTOptionsTabs.lua": (
                 "GeneralTab_SetBlizzardCombatTextV2Enabled",
                 "GeneralTab_IsBlizzardCombatTextV2Enabled",
                 "GenerelTab_ValidateProfileName",
+                "local IsClassic",
             ),
             "MSBTOptions/MSBTOptionsPopups.lua": ("PairsByKeys",),
             "MSBTOptions/MSBTOptionsMain.lua": (
@@ -112,7 +123,8 @@ class StaleRuntimeRemovalTests(unittest.TestCase):
 
             # Then helpers with no callers have no runtime implementation.
             for name in names:
-                self.assertTrue(name not in source, name)
+                with self.subTest(path=relative, name=name):
+                    self.assertTrue(name not in source, name)
 
     def test_unregistered_combat_log_paths_are_removed(self):
         # Given the parser, main routing and trigger modules.

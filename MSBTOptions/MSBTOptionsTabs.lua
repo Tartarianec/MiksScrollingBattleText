@@ -20,7 +20,6 @@ local DisableControls = MSBTPopups.DisableControls
 
 local fonts = MSBTMedia.fonts
 
-local IsClassic = MikSBT.Compatibility.Client.isClassicContent
 local IsForever = MikSBT.Compatibility.Client.isForever
 
 

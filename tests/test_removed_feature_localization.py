@@ -7,6 +7,23 @@ LOCALIZATION = ROOT / "MSBTOptions" / "Localization"
 
 
 class RemovedFeatureLocalizationTests(unittest.TestCase):
+    def test_unused_core_messages_are_removed_from_all_locales(self):
+        # Given the core translations shipped with both clients.
+        locales = (ROOT / "Localization").glob("localization*.lua")
+        unused_keys = (
+            "L.MSG_CRITS", "L.MSG_MULTIPLE_TARGETS",
+            "L.MSG_SHADOW_ORBS_FULL", "L.MSG_TRIGGER_LOW_PET_HEALTH",
+        )
+
+        # When inspecting each locale's message definitions.
+        for locale in locales:
+            source = locale.read_text(encoding="utf-8-sig")
+
+            # Then translations for unused messages are absent.
+            for key in unused_keys:
+                with self.subTest(locale=locale.name, key=key):
+                    self.assertTrue(key not in source, key)
+
     def test_unreachable_editors_leave_no_translation_tables_or_artwork(self):
         # Given translations and artwork previously used by removed editors.
         sources = list(LOCALIZATION.glob("*.lua"))

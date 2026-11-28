@@ -46,7 +46,6 @@ class ForeverCompatibilityTests(unittest.TestCase):
         expected_checks = {
             "MSBTProfiles.lua": (
                 "Client.isClassicContent",
-                "Client.isCataClassic",
             ),
             "MSBTMain.lua": (
                 "Client.isMainline",

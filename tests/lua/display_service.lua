@@ -31,9 +31,6 @@ local scrollAreas = {
 	Resolve = function()
 		return area
 	end,
-	ResolveKey = function()
-		return "Outgoing"
-	end,
 	IsSuppressedInGroup = function()
 		return false
 	end,

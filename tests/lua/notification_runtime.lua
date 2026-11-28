@@ -106,7 +106,7 @@ MikSBT = {
 		powerTypes = { MANA = 0, ALTERNATE_POWER = 10 },
 		triggerSuppressions = {},
 	},
-	translations = { MSG_HITS = "hits", MSG_CRIT = "crit", MSG_CRITS = "crits" },
+	translations = { MSG_HITS = "hits", MSG_CRIT = "crit" },
 	Animations = {
 		IsScrollAreaActive = function(area) return area ~= "Hidden" end,
 		IsScrollAreaIconShown = function() return false end,
