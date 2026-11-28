@@ -4,13 +4,24 @@ local env = dofile("tests/lua/options_window_env.lua")
 local Profiles, L, Window, Main = env.Profiles, env.L, env.Window, env.Main
 local Find, FindAll, Labelled, Click, ClickEntry, Footer = env.Find, env.FindAll, env.Labelled, env.Click,
 	env.ClickEntry, env.Footer
+MikSBT.Compatibility.Client.isForever = true
 
--- Like the client: a font file that is not installed does not load, and a broken one throws.
+-- Forever can apply a font even when SetFont returns false.
 local tried = {}
 function env.Methods:SetFont(path)
 	tried[#tried + 1] = { fontString = self, path = path }
 	if path:find("broken", 1, true) then error("font unavailable") end
-	return not path:find("missing", 1, true)
+	if path:find("missing", 1, true) then return false end
+	self.fontPath = path
+	if path:find("adventure.ttf", 1, true) then
+		self.fontPath = path:upper():gsub("\\", "/")
+		return false
+	end
+	return true
+end
+
+function env.Methods:GetFont()
+	return self.fontPath
 end
 
 -- The popups record the dialog they are asked for and disable controls as the real ones do.
@@ -118,6 +129,31 @@ do
 	Click(Find(MSBTOptionsWindowFrame, Labelled(L.WINDOW.cancel)))
 	assert(not MSBTOptionsWindowFrame:IsShown() and fonts.Mine == path and Profiles.savedMedia.fonts.Mine == path,
 		"Cancel dropped the registered font")
+end
+
+-- Rule: the dialog accepts a font Forever applied despite returning false.
+do
+	-- Given the Adventure font and no registered custom name for it.
+	Window.Show()
+	ClickEntry("fontsColors")
+	Click(add)
+	local dialog = Last()
+	local name, filename = "Adventure Test", "adventure.ttf"
+	local path = DEFAULT_FONT_PATH .. filename
+	assert(fonts[name] == nil)
+
+	-- When the dialog validates the path and confirms the registration.
+	local problem = dialog.validateHandler(name, filename)
+	dialog.hideHandler()
+	dialog.saveHandler({ inputText = name, secondInputText = filename })
+
+	-- Then the font appears in the registry and saved media for the next login.
+	assert(problem == nil, "Forever refused the applied Adventure font")
+	assert(fonts[name] == path and Profiles.savedMedia.fonts[name] == path,
+		"the Adventure font was not registered and saved")
+	assert(dialog.validateHandler("Other", "missing.ttf") == L.CUSTOM_FONTS.invalidPath,
+		"the previous successful font masked a missing file")
+	Window.Hide()
 end
 
 -- Rule: the classic General tab still opens the dialog at its own button and checks on its own string.
