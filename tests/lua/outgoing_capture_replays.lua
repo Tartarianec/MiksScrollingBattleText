@@ -1632,5 +1632,72 @@ Replay("a seal icon stays with its own readable damage", function()
     UnitClass, GetWeaponEnchantInfo = previousClass, previousEnchant
 end)
 
+Replay("an active Searing Totem decorates only isolated direct Fire hits", function()
+    local previousCount, previousInfo = GetNumTotemSlots, GetTotemInfo
+    local active, activeSpell = true, 10438
+    GetNumTotemSlots = function() return 4 end
+    GetTotemInfo = function(slot)
+        if slot ~= 2 then return end
+        return active, "Localized totem", 0, 55, 1, 1, activeSpell
+    end
+    local function Fire(at, kind, expectedIcon, competingLines)
+        At(at)
+        local damage = Amount()
+        Line(kind)
+        if competingLines then Line(kind) end
+        Hit(damage, "target", 4)
+        At(at + 0.3)
+        assert(Displayed(damage) == 1, "the Fire damage number was lost")
+        for _, output in ipairs(displayed) do
+            if output.amount == damage then
+                assert(output.icon == expectedIcon, "expected " .. tostring(expectedIcon)
+                    .. ", got " .. tostring(output.icon))
+            end
+        end
+        return Record(damage)
+    end
+
+    -- Given an active top-rank Searing Totem.
+    local start = Start()
+    Event("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 10438)
+
+    -- When a confirmed, otherwise unidentified Fire hit arrives.
+    local result = Fire(start + 5, "spell", "icon-10438")
+
+    -- Then the visual icon leaves the damage spell ID unassigned.
+    assert(result.spell == nil and result.procSpell == nil)
+    Fire(start + 6, "tick", nil)
+    Fire(start + 7, "spell", nil, true)
+
+    -- A named Fire cast keeps its own icon, even with the totem active.
+    At(start + 8)
+    Event("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 1326047)
+    assert(Fire(start + 8.3, "spell", "icon-1326047").spell == 1326047)
+
+    -- Fire damage accompanying a swing may come from a weapon imbue.
+    At(start + 10)
+    Event("PLAYER_SWING", 2.8, 0)
+    Line("swing")
+    Fire(start + 10, "spell", nil)
+    At(start + 10.45)
+    Hit(Amount(), "target", 1)
+
+    -- Replacement, removal, and inaccessible slot information clear the hint.
+    activeSpell = 8190 -- Magma Totem
+    Fire(start + 12, "spell", nil)
+    active, activeSpell = false, 10438
+    Fire(start + 13, "spell", nil)
+    active = Amount()
+    Fire(start + 14, "spell", nil)
+    active, activeSpell = true, Amount()
+    Fire(start + 15, "spell", nil)
+    activeSpell = 3599
+    Fire(start + 16, "spell", "icon-3599")
+    GetTotemInfo = nil
+    Fire(start + 17, "spell", nil)
+
+    GetNumTotemSlots, GetTotemInfo = previousCount, previousInfo
+end)
+
 assert(#failures == 0, table.concat(failures, "\n"))
 print("Outgoing capture replay tests passed")

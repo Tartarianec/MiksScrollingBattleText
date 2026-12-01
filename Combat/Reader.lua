@@ -219,6 +219,7 @@ end
 -- yours came with it.
 local LinesRunning, DecideGroup
 local WeaponProcTrigger
+local ConfirmedSummonProcIcon
 local SettleSharedName
 local function TagProcCandidate(result, at, school, key)
     if result.ambiguous or not result.proc or result.spell
@@ -588,10 +589,7 @@ local function ConfirmingEvidence(hit, evidence, shared)
     hit.accountingEvidence = info
 end
 
-local function ConfirmedSwingProcIcon(hit)
-    if not reader.swingProcSource or not hit.key or not hit.record.school then
-        return nil
-    end
+local function IsolatedOwnDirectLine(hit)
     local line = hit.confirmation
     if not line then return nil end
     if hit.sharedConfirmation then
@@ -599,6 +597,22 @@ local function ConfirmedSwingProcIcon(hit)
     end
     if not line or line.source ~= "mine" or LineClass(line) ~= "damage"
         or LineRestrict(line) ~= "direct" then return nil end
+    -- Typed lines establish ownership but give no spell ID. Competing direct
+    -- lines in the same frame make even the icon ambiguous.
+    for _, other in ipairs(reader.logLines) do
+        if other ~= line and other.source == "mine" and LineClass(other) == "damage"
+            and LineRestrict(other) == "direct"
+            and math.abs(other.at - line.at) <= SWING_FRAME then return nil end
+    end
+    return line
+end
+
+local function ConfirmedSwingProcIcon(hit)
+    if not reader.swingProcSource or not hit.key or not hit.record.school then
+        return nil
+    end
+    local line = IsolatedOwnDirectLine(hit)
+    if not line then return nil end
 
     local matched
     for _, swing in ipairs(reader.swingTimes) do
@@ -610,13 +624,6 @@ local function ConfirmedSwingProcIcon(hit)
     end
     local source = matched and matched.procIcon
     if not source or source.school ~= hit.record.school then return nil end
-    -- Typed lines establish ownership but give no spell ID. Competing direct
-    -- lines in the swing frame make even the icon ambiguous.
-    for _, other in ipairs(reader.logLines) do
-        if other ~= line and other.source == "mine" and LineClass(other) == "damage"
-            and LineRestrict(other) == "direct"
-            and math.abs(other.at - line.at) <= SWING_FRAME then return nil end
-    end
     return ns.SpellIcon(source.spell)
 end
 
@@ -679,6 +686,7 @@ function ns.DecideHit(hit, line, restrict)
         and not result.ambiguous and not result.melee and not result.tick
         and not result.drain and not result.shield then
         record.inferredProcIcon = ConfirmedSwingProcIcon(hit)
+            or ConfirmedSummonProcIcon(hit)
     end
     TagProcCandidate(result, hit.at, record.school, hit.key)
     record.result = result
@@ -1006,6 +1014,22 @@ WeaponProcTrigger = function(at, key)
         end
     end
     return false
+end
+
+ConfirmedSummonProcIcon = function(hit)
+    local client = MikSBT.Compatibility and MikSBT.Compatibility.Client
+    if not client or not client.isForever or not hit.key
+        or not hit.record.school or ns.mine.petOut then return nil end
+    local rules = ns.PlayerClassRules()
+    local summon = rules and rules.summonDamageIcon
+    if not summon or summon.school ~= hit.record.school then return nil end
+
+    local line = IsolatedOwnDirectLine(hit)
+    if not line or line.at ~= hit.at or line.targetContext ~= hit.key
+        or SwingFrame(line.at, PROC_FLIGHT) or WeaponProcTrigger(line.at, hit.key)
+        or ns.mine:InFlight(hit.key, summon.school, hit.at) then return nil end
+    local spell = summon.activeSpell()
+    if spell then return ns.SpellIcon(spell) end
 end
 
 local function WeaponProcLine(hit)
