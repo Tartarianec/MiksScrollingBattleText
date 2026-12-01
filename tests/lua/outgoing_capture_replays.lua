@@ -99,7 +99,17 @@ local batcher = Batcher:New({
             }
         end
     end,
-    display = function() error("opaque capture reached readable formatting") end,
+    formatAmount = function(amount)
+        assert(type(amount) == "number", "opaque capture reached readable formatting")
+        return tostring(amount)
+    end,
+    formatEventMessage = function(_, amount)
+        assert(type(amount) == "number", "opaque capture reached readable formatting")
+        return tostring(amount)
+    end,
+    display = function(_, text, icon)
+        displayed[#displayed + 1] = { text = text, icon = icon }
+    end,
 })
 local presentation = Presentation:New({
     batcher = batcher, getSpellTexture = C_Spell.GetSpellTexture,
@@ -1519,6 +1529,107 @@ Replay("a seal application cannot name an Unsealed Wrath damage report", functio
     end
     UnitClass, GetWeaponEnchantInfo = previousClass, previousEnchant
     C_Spell.GetSpellDescription = previousDescription
+end)
+
+Replay("confirmed Paladin seal hits show a fresh swing's seal icon", function()
+    local previousClass, previousEnchant = UnitClass, GetWeaponEnchantInfo
+    UnitClass = function() return "Paladin", "PALADIN" end
+    GetWeaponEnchantInfo = function() return false end
+
+    local function Swing(at, delay, icon, confirmationCount, replacement)
+        At(at)
+        local holy = Amount()
+        Event("PLAYER_SWING", 2.8, 0)
+        Line("swing")
+        for _ = 1, confirmationCount or 1 do Line("spell") end
+        if replacement then
+            At(at + delay / 2)
+            Event("UNIT_SPELLCAST_SUCCEEDED", "player", nil, replacement)
+        end
+        At(at + delay)
+        Hit(holy, "target", 2)
+        At(at + 0.45)
+        Hit(Amount(), "target", 1)
+        At(at + 1)
+
+        assert(Displayed(holy) == 1, "the Holy damage number was lost")
+        assert(Record(holy).spell == nil and Record(holy).procSpell == nil,
+            "an inferred icon became a spell identity")
+        for _, output in ipairs(displayed) do
+            if output.amount == holy then
+                assert(output.icon == icon, "expected " .. tostring(icon)
+                    .. ", got " .. tostring(output.icon))
+            end
+        end
+    end
+
+    -- Given a successful Righteousness cast.
+    local start = Start()
+    Event("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 20154)
+
+    -- When a fresh seal's swing has one matching line and one Holy hit.
+    -- Then both immediate and in-flight damage get its icon.
+    Swing(start + 2, 0, "icon-20154")
+    Swing(start + 5, 0.25, "icon-20154")
+
+    -- A failed attempt leaves the previous seal in place.
+    Event("UNIT_SPELLCAST_FAILED", "player", nil, 20375)
+    Swing(start + 8, 0, "icon-20154")
+
+    -- The first swing after a swap can have an Echo of the old seal.
+    At(start + 9.5)
+    Event("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 20375)
+    Swing(start + 11, 0, nil)
+    Swing(start + 14, 0, "icon-20375")
+    Swing(start + 17, 0, nil, 2)
+    Swing(start + 39, 0, "icon-20375")
+    Swing(start + 40, 0, nil)
+
+    -- A utility seal replaces the damaging seal without supplying an icon.
+    At(start + 42)
+    Event("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 20154)
+    Swing(start + 44, 0, "icon-20154")
+    At(start + 46)
+    Event("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 20166)
+    Swing(start + 48, 0, nil)
+    Swing(start + 51, 0, nil)
+
+    -- A seal cast during flight belongs to later swings.
+    At(start + 53)
+    Event("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 20154)
+    Swing(start + 54, 0.25, "icon-20154", nil, 20375)
+    Swing(start + 57, 0, nil)
+    Swing(start + 60, 0, "icon-20375")
+
+    UnitClass, GetWeaponEnchantInfo = previousClass, previousEnchant
+end)
+
+Replay("a seal icon stays with its own readable damage", function()
+    local previousClass, previousEnchant = UnitClass, GetWeaponEnchantInfo
+    UnitClass = function() return "Paladin", "PALADIN" end
+    GetWeaponEnchantInfo = function() return false end
+
+    -- Given a seal and a swing with its own Holy damage line.
+    local start = Start()
+    Event("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 20154)
+    At(start + 1)
+    Event("PLAYER_SWING", 2.8, 0)
+    Line("swing")
+    Line("spell")
+    Hit(61, "target", 2)
+
+    -- When unclassified Holy damage arrives during the same batching period.
+    At(start + 1.05)
+    Line("spell")
+    Hit(32, "target", 2)
+    At(start + 2)
+
+    -- Then both numbers stay visible and only the matched proc gets the icon.
+    assert(#displayed == 2, "readable Holy hits with different icons were batched")
+    assert(displayed[1].text == "61" and displayed[1].icon == "icon-20154")
+    assert(displayed[2].text == "32" and displayed[2].icon == nil)
+
+    UnitClass, GetWeaponEnchantInfo = previousClass, previousEnchant
 end)
 
 assert(#failures == 0, table.concat(failures, "\n"))
