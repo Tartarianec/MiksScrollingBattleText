@@ -1,5 +1,16 @@
 # Changelog
 
+## v12.062
+
+- On Forever, show seal icons for Paladin Holy damage when MSBT can match
+  the hit to one seal. The first swing after replacing a damaging seal
+  can carry a Twist of Light echo, so its seal icon stays blank.
+- Show the Searing Totem icon on isolated Fire hits while that totem is
+  active and the damage has no competing source.
+- MSBT Pepsi is available in Forever's Master Fonts. To use it, place
+  your own `pepsi.otf` in the addon's `Fonts` folder and restart WoW.
+  The font file is supplied separately.
+
 ## v12.061
 
 - Fixed the Add custom font dialog on Forever so valid fonts can be added
