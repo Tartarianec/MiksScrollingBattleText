@@ -39,10 +39,28 @@ assert(MikSBT.RegisterComponent == nil)
 
 -- Given a clean media registry with no font-loading UI or saved media.
 local pepsiPath = "Interface\\AddOns\\MikScrollingBattleText\\Fonts\\pepsi.otf"
+local previousPepsiPath = pepsiPath:lower():gsub("\\", "/")
+local hasPepsiFile = false
+local sharedFonts = {}
+C_UIFileAsset = {
+	IsKnownFile = function(path)
+		if path:lower():gsub("\\", "/") == previousPepsiPath then
+			return hasPepsiFile
+		end
+		return true
+	end,
+}
 MikSBT.translations = { FONT_FILES = { Default = "Fonts\\Default.ttf" } }
 LibStub = function()
 	return {
-		Register = function() return true end,
+		Register = function(_, kind, name, path)
+			if kind == "font" then
+				assert(C_UIFileAsset.IsKnownFile(path),
+					"LibSharedMedia rejected a missing font: " .. path)
+				sharedFonts[name] = path
+			end
+			return true
+		end,
 		List = function() return {} end,
 		RegisterCallback = function() end,
 	}
@@ -57,6 +75,20 @@ LoadFile("MSBTMedia.lua")
 assert(MikSBT.Media.fonts["MSBT Pepsi"] == pepsiPath,
 	"Forever did not register the default Pepsi font path")
 assert(MikSBT.Media.fonts.Default == "Fonts\\Default.ttf")
+assert(sharedFonts.Default == "Fonts\\Default.ttf")
+assert(sharedFonts["MSBT Pepsi"] == nil)
+
+-- A saved alias for the same missing font also stays local.
+MikSBT.Profiles = { savedMedia = { fonts = { pepsi = previousPepsiPath } } }
+MikSBT.Media.OnVariablesInitialized()
+assert(MikSBT.Media.fonts.pepsi == previousPepsiPath)
+assert(sharedFonts.pepsi == nil)
+
+-- Once the client recognizes the file, the normal shared registration works.
+hasPepsiFile = true
+LoadFile("MSBTMedia.lua")
+assert(MikSBT.Media.fonts["MSBT Pepsi"] == pepsiPath)
+assert(sharedFonts["MSBT Pepsi"] == pepsiPath)
 
 -- The same media bootstrap on Retail retains its stock list.
 GetBuildInfo = function() return "12.0", "1", "date", 120100 end
