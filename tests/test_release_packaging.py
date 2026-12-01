@@ -41,6 +41,7 @@ def assert_runtime_archive(test: unittest.TestCase, archive: ZipFile) -> set[str
         parts = PurePosixPath(relative).parts
         test.assertFalse(any(part.startswith(".") for part in parts), path)
         test.assertNotIn(parts[0], DEVELOPMENT_DIRECTORIES, path)
+        test.assertNotEqual(relative, "Fonts/pepsi.otf", path)
         files.add(relative)
 
     # TOCs and nested XML includes must retain every loaded dependency.
@@ -151,6 +152,7 @@ class ReleasePackagingTests(unittest.TestCase):
             "tests", "scripts", "Developer", ".github", ".vscode", ".agents", ".codex",
             ".release", "dist", "README.md", "CHANGELOG.md",
             "Research.md", "Combat/Trace.lua",
+            "Fonts/pepsi.otf",
             "MSBTOptions/Artwork/TriggerSettingsIcon*",
         ):
             self.assertIn(f"  - {excluded}\n", pkgmeta)
@@ -235,6 +237,7 @@ class ReleasePackagingTests(unittest.TestCase):
             ".github/workflows/release.yml", ".vscode/settings.json",
             "Main.lua.bak", "Unused.lua", "Sounds/personal.ogg",
             "Fonts/.DS_Store", "Fonts/Thumbs.db", "Fonts/font.ttf.bak",
+            "Fonts/pepsi.otf",
             "MSBTOptions/Artwork/TriggerSettingsIcon.blp",
             "MSBTOptions/Designs/Forever/Artwork/Unused.tga",
         ):

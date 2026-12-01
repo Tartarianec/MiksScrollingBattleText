@@ -13,6 +13,13 @@ local registry = MikSBT.Configuration.MediaRegistry:New({
 })
 registry:Initialize()
 
+local client = MikSBT.Compatibility and MikSBT.Compatibility.Client
+if client and client.isForever then
+	-- Players can supply this optional font in the addon's Fonts folder.
+	registry:RegisterFont("MSBT Pepsi",
+		"Interface\\AddOns\\MikScrollingBattleText\\Fonts\\pepsi.otf")
+end
+
 local function OnVariablesInitialized()
 	registry:LoadSavedMedia(MikSBT.Profiles.savedMedia)
 end

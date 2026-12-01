@@ -11,6 +11,7 @@ ignore:
   - Combat/WindfuryTrace.lua
   - Combat/WindfuryCapture.lua
   - Combat/SwingAccounting.lua
+  - Fonts/pepsi.otf
   - .pkgmeta
   - .github
   - .vscode

@@ -36,4 +36,33 @@ assert(MikSBT.Display.ScrollAreas)
 assert(type(MikSBT.GetSpellInfo) == "function")
 assert(type(MikSBT.HasAura) == "function")
 assert(MikSBT.RegisterComponent == nil)
+
+-- Given a clean media registry with no font-loading UI or saved media.
+local pepsiPath = "Interface\\AddOns\\MikScrollingBattleText\\Fonts\\pepsi.otf"
+MikSBT.translations = { FONT_FILES = { Default = "Fonts\\Default.ttf" } }
+LibStub = function()
+	return {
+		Register = function() return true end,
+		List = function() return {} end,
+		RegisterCallback = function() end,
+	}
+end
+
+-- When media initializes on Forever.
+GetBuildInfo = function() return "1.60.1", "1", "date", 16001 end
+LoadFile("Compatibility/Client.lua")
+LoadFile("MSBTMedia.lua")
+
+-- Then the optional font is listed without an install check.
+assert(MikSBT.Media.fonts["MSBT Pepsi"] == pepsiPath,
+	"Forever did not register the default Pepsi font path")
+assert(MikSBT.Media.fonts.Default == "Fonts\\Default.ttf")
+
+-- The same media bootstrap on Retail retains its stock list.
+GetBuildInfo = function() return "12.0", "1", "date", 120100 end
+LoadFile("Compatibility/Client.lua")
+LoadFile("MSBTMedia.lua")
+assert(MikSBT.Media.fonts["MSBT Pepsi"] == nil)
+assert(MikSBT.Media.fonts.Default == "Fonts\\Default.ttf")
+
 print("Runtime bootstrap tests passed")
