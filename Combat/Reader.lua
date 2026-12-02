@@ -1032,8 +1032,27 @@ ConfirmedSummonProcIcon = function(hit)
     if not line or line.at ~= hit.at or line.targetContext ~= hit.key
         or SwingFrame(line.at, PROC_FLIGHT) or WeaponProcTrigger(line.at, hit.key)
         or ns.mine:InFlight(hit.key, summon.school, hit.at) then return nil end
-    local spell = summon.activeSpell()
+    local spell, slotRestricted = summon.activeSpell()
+    local hint = reader.summonIconCast
+    if not spell and slotRestricted and hint and hint.slot == summon.slot
+        and hit.at >= hint.at and hit.at < hint.expires then
+        spell = hint.spell
+    end
     if spell then return ns.SpellIcon(spell) end
+end
+
+local function SummonSlotUpdated(slot)
+    local hint = reader.summonIconCast
+    if not hint then return end
+    if ns.Number(slot, 1) then
+        if slot ~= hint.slot then return end
+        -- The placement update may arrive just after its successful cast.
+        if hint.awaitingUpdate and Now() - hint.at <= LOG_PAIR then
+            hint.awaitingUpdate = nil
+            return
+        end
+    end
+    reader.summonIconCast = nil
 end
 
 local function WeaponProcLine(hit)
@@ -1925,6 +1944,15 @@ local function OnCast(unit, spell, guid)
     if unit == "player" and client and client.isForever then
         local gear = GearProcs and GearProcs.bySpell[spell]
         rules = ns.PlayerClassRules()
+        local summon = rules and rules.summonDamageIcon
+        local duration = reader.summonSlotUpdates and summon
+            and summon.castDurations[spell]
+        if duration then
+            reader.summonIconCast = {
+                spell = spell, slot = summon.slot, at = now,
+                expires = now + duration, awaitingUpdate = true,
+            }
+        end
         if gear or (rules and rules.extraAttackSpells and rules.extraAttackSpells[spell]) then
             if not gear or GearProcs.IsEquipped(gear) then
                 RememberExtraAttackCast(spell, guid, now, gear)
@@ -3053,6 +3081,8 @@ local function OnEvent(_, event, ...)
     elseif event == "SPELL_TEXT_UPDATE" then
         local spell = ...
         if ns.Number(spell) then ns.ForgetSpellFacts(spell) end
+    elseif event == "PLAYER_TOTEM_UPDATE" then
+        SummonSlotUpdated(...)
     elseif event == "COMBAT_LOG_MESSAGE" then
         OnLogMessage(...)
     elseif event == "UNIT_AURA" then
@@ -3076,6 +3106,7 @@ local function OnEvent(_, event, ...)
         reader.windfuryCooldownFrames, reader.windfuryNoticeAt = {}, nil
         reader.windfuryCasts = {}
         reader.swingProcSource = nil
+        reader.summonIconCast = nil
         reader.extraAttackCasts, reader.extraAttackGUIDs = {}, {}
         reader.plates, reader.targetPlate, reader.held = {}, nil, {}
         reader.castTargets, reader.lastCastTarget = {}, nil
@@ -3123,6 +3154,11 @@ function ns.StartReader()
         end
     end
     local client = MikSBT.Compatibility and MikSBT.Compatibility.Client
+    local rules = client and client.isForever and ns.PlayerClassRules()
+    if rules and rules.summonDamageIcon and ns.EventAvailable("PLAYER_TOTEM_UPDATE") then
+        frame:RegisterEvent("PLAYER_TOTEM_UPDATE")
+        reader.summonSlotUpdates = true
+    end
     if client and client.isForever and C_EventUtils
         and type(C_EventUtils.IsEventValid) == "function" then
         local ok, supported = pcall(ns.EventAvailable, "SPELL_UPDATE_COOLDOWN")

@@ -1680,11 +1680,12 @@ end)
 
 Replay("an active Searing Totem decorates only isolated direct Fire hits", function()
     local previousCount, previousInfo = GetNumTotemSlots, GetTotemInfo
-    local active, activeSpell = true, 10438
+    local active, activeSpell, totemName = true, 10438, "Localized totem"
+    local totemTexture = "icon-10438"
     GetNumTotemSlots = function() return 4 end
     GetTotemInfo = function(slot)
         if slot ~= 2 then return end
-        return active, "Localized totem", 0, 55, 1, 1, activeSpell
+        return active, totemName, 0, 55, totemTexture, 1, activeSpell
     end
     local function Fire(at, kind, expectedIcon, competingLines)
         At(at)
@@ -1739,10 +1740,91 @@ Replay("an active Searing Totem decorates only isolated direct Fire hits", funct
     Fire(start + 15, "spell", nil)
     activeSpell = 3599
     Fire(start + 16, "spell", "icon-3599")
+    activeSpell, totemName = nil, C_Spell.GetSpellName(3599)
+    Fire(start + 16.5, "spell", "icon-3599")
+
+    -- Given the slot reports a rank-suffixed summon name and only its texture.
+    totemName, totemTexture = C_Spell.GetSpellName(3599) .. " VI", "icon-3599"
+    -- When an isolated hit arrives, the displayed texture identifies the totem.
+    Fire(start + 17, "spell", "icon-3599")
+    -- Then a restricted texture or an explicit different spell cannot match.
+    totemTexture = Amount()
+    Fire(start + 17.5, "spell", nil)
+    activeSpell, totemTexture = 8190, "icon-3599"
+    Fire(start + 18, "spell", nil)
+    activeSpell, totemTexture = nil, "icon-8190"
+    totemName = "Other Fire Totem"
+    Fire(start + 18.5, "spell", nil)
     GetTotemInfo = nil
-    Fire(start + 17, "spell", nil)
+    Fire(start + 19, "spell", nil)
 
     GetNumTotemSlots, GetTotemInfo = previousCount, previousInfo
+end)
+
+Replay("Searing icons use the readable cast when its slot is restricted", function()
+    local previousCount, previousInfo, previousInstance =
+        GetNumTotemSlots, GetTotemInfo, IsInInstance
+    local restricted = Amount()
+    local readableTotem
+    GetNumTotemSlots = function() return 8 end
+    GetTotemInfo = function(slot)
+        if slot == 1 then
+            if readableTotem then
+                return true, "Magma Totem", 0, 20, "icon-8190", 1, 8190
+            end
+            return restricted, restricted, restricted, restricted, restricted, nil, restricted
+        end
+    end
+    IsInInstance = function() return true, "pvp" end
+    local function Fire(at, expectedIcon, confirmed, changedTarget)
+        At(at)
+        local damage = Amount()
+        if confirmed ~= false then Line("spell") end
+        if changedTarget then Event("PLAYER_TARGET_CHANGED") end
+        Hit(damage, "target", 4)
+        At(at + 0.3)
+        for _, output in ipairs(displayed) do
+            if output.amount == damage then
+                assert(confirmed ~= false, "an unconfirmed hit became owned")
+                assert(output.icon == expectedIcon, "wrong icon for restricted totem slot")
+                assert(not Record(damage).spell, "visual hint named the hit")
+                return
+            end
+        end
+        assert(confirmed == false, "confirmed Fire number was lost")
+    end
+
+    -- Given the public rank-six cast and restricted slot from the battleground.
+    local start = Start()
+    Event("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 10438)
+    Event("PLAYER_TOTEM_UPDATE", 1)
+
+    -- When direct Fire reports arrive at the recorded timings.
+    Fire(start + 2.361, nil, true, true)
+    Fire(start + 4.749, "icon-10438")
+    Fire(start + 7.203, nil, false)
+
+    -- Then a different slot leaves the hint valid and a Fire update clears it.
+    Event("PLAYER_TOTEM_UPDATE", 2)
+    Fire(start + 12.044, "icon-10438")
+    Event("PLAYER_TOTEM_UPDATE", 1)
+    Fire(start + 14.466, nil)
+
+    -- Given open-world combat with a placement update before the public cast.
+    IsInInstance = function() return false, "none" end
+    start = Start()
+    Event("PLAYER_TOTEM_UPDATE", 1)
+    Event("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 3599)
+
+    -- When the first hit arrives, a different totem is readable, or the hint expires.
+    Fire(start + 2.361, "icon-3599")
+    readableTotem = true
+    Fire(start + 4.749, nil)
+    readableTotem = false
+    Fire(start + 30.1, nil)
+
+    GetNumTotemSlots, GetTotemInfo, IsInInstance =
+        previousCount, previousInfo, previousInstance
 end)
 
 assert(#failures == 0, table.concat(failures, "\n"))
