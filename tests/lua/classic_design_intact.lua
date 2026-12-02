@@ -301,6 +301,7 @@ local function NewProfiles(world)
 	local master = { animationSpeed = 100, normalFontSize = 18, normalFontAlpha = 100,
 		normalOutlineIndex = 1, normalFontName = "Default", critFontSize = 24, critFontAlpha = 100,
 		critOutlineIndex = 1, critFontName = "Default", qualityExclusions = {}, events = events, scrollAreas = {} }
+	master.bleed = { colorR = 1, colorG = 0, colorB = 0 }
 	-- Colour entries of the partial effects and classes, which their popups read.
 	for name in ("crushing glancing absorb block resist overheal overkill DEATHKNIGHT DRUID HUNTER MAGE MONK"
 		.. " PALADIN PRIEST ROGUE SHAMAN WARLOCK WARRIOR DEMONHUNTER EVOKER"):gmatch("%a+") do

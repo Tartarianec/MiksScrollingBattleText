@@ -64,6 +64,7 @@ local function NewFrame(parent, template)
 	end
 	function frame:SetValueStep(step) self.step = step end
 	function frame:SetColor(r, g, b) self.r, self.g, self.b = r, g, b end
+	function frame:SetColorChangedHandler(handler) self.colorChangedHandler = handler end
 	function frame:GetNormalTexture() return self end
 	function frame:GetStringWidth() return #self.text * 6 end
 	function frame:GetCenter() return 0, 0 end
@@ -247,6 +248,7 @@ assert(list.addItemButton.enabled and config.items.Existing)
 -- Given the remaining simple popup types.
 config = Config()
 config.title = "Scroll Area"
+MikSBT.Profiles.currentProfile.bleed = { colorR = 1, colorG = 0, colorB = 0 }
 for school = 1, 32 do
 	local key = "school" .. school
 	MikSBT.Main.damageColorProfileEntries[school] = key
@@ -267,6 +269,9 @@ for _, show in ipairs({ P.ShowAcknowledge, P.ShowScrollAreaSelection,
 	if show == P.ShowDamageColors then
 		assert(frame.colorCheckbox and not frame.colorCheckbox:GetChecked(),
 			"all damage school colors should start enabled")
+		local bleed = frame.bleedColorswatch
+		assert(bleed and bleed.r == 1 and bleed.g == 0 and bleed.b == 0,
+			"Damage Colors must show the profile's red Bleed swatch")
 		for school = 1, 32 do
 			assert(frame["school" .. school .. "Checkbox"] == nil,
 				"baseline damage school still has an enable checkbox")
@@ -276,25 +281,22 @@ for _, show in ipairs({ P.ShowAcknowledge, P.ShowScrollAreaSelection,
 		for _, child in ipairs(frame.children) do
 			if child.scrollChild then
 				-- Given the full-height school list inside its scroll viewport.
-				local firstRow
-				for school = 1, 32 do
-					local swatch = frame["school" .. school .. "Colorswatch"]
-					local point = swatch.points[1]
-					if point[2] == child.scrollChild then firstRow = point end
-				end
+				local firstRow = bleed.points[1]
 				-- When the first row is placed, it must start near the list top.
 				-- Then the content height cannot become empty space above it.
-				assert(firstRow and firstRow[3] == "TOPLEFT",
+				assert(firstRow[2] == child.scrollChild and firstRow[3] == "TOPLEFT",
 					"school list height became blank space above the first row")
 				assert(firstRow[5] <= 0 and firstRow[5] >= -16,
 					"first school row has excessive top padding")
 				assert(child.scrollChild:GetHeight() > frame:GetHeight(),
 					"all damage schools must remain reachable by scrolling")
-				local labels = 0
+				local labels, bleedLabel = 0, false
 				for _, row in ipairs(child.scrollChild.children) do
 					if row.text:match("^School %d+$") then labels = labels + 1 end
+					if row.text == "Bleed" then bleedLabel = true end
 				end
 				assert(labels == 32, "school color swatches lost their labels")
+				assert(bleedLabel, "Bleed swatch has no label")
 			end
 		end
 	end
@@ -326,6 +328,19 @@ P.ShowDamageColors(Config())
 local damageColors = popups[#popups]
 local school = MikSBT.Profiles.currentProfile.school1
 local disableColors = damageColors.colorCheckbox
+local bleedSwatch = damageColors.bleedColorswatch
+
+-- When the player changes the Bleed swatch and reopens the popup.
+bleedSwatch:SetColor(0, 1, 1)
+bleedSwatch.colorChangedHandler(bleedSwatch)
+damageColors:Hide()
+P.ShowDamageColors(Config())
+
+-- Then the saved RGB is shown without changing the school colors.
+local bleedColor = MikSBT.Profiles.currentProfile.bleed
+assert(bleedColor.colorR == 0 and bleedColor.colorG == 1 and bleedColor.colorB == 1)
+assert(bleedSwatch.r == 0 and bleedSwatch.g == 1 and bleedSwatch.b == 1)
+assert(school.colorR == 1 and school.colorG == 0.5 and school.colorB == 0)
 
 -- When the player disables all school colors and reopens the popup.
 disableColors.clickHandler(disableColors, true)

@@ -1,7 +1,6 @@
 local OutgoingBatcher = {}
 OutgoingBatcher.__index = OutgoingBatcher
 local RestrictedValue = MikSBT.API and MikSBT.API.RestrictedValue
-local PHYSICAL_DOT_COLOR = { colorR = 1, colorG = 0, colorB = 0 }
 
 local function InferenceGroup(value)
 	if type(value) ~= "string" then return end
@@ -62,9 +61,10 @@ end
 
 function OutgoingBatcher:DamageSettings(settings, isSpell, isDot, school)
 	if (isDot or isSpell) and school ~= 1 then return settings end
-	if self.config.getProfile().damageSchoolColorsDisabled == true then return settings end
+	local profile = self.config.getProfile()
+	if profile.damageSchoolColorsDisabled == true then return settings end
 	if isDot then
-		return setmetatable({ damageAmountColor = PHYSICAL_DOT_COLOR },
+		return setmetatable({ damageAmountColor = profile.bleed },
 			{ __index = settings })
 	end
 	-- Use attack colors without changing the user's saved event settings.

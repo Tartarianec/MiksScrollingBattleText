@@ -101,6 +101,7 @@ MikSBT.Animations.DisplayEvent = function(settings, message, icon, _, ...)
 	displayed[#displayed + 1] = { settings, message, icon, ... }
 end
 local events = MikSBT.Profiles.currentProfile.events
+MikSBT.Profiles.currentProfile.bleed = { colorR = 1, colorG = 0, colorB = 0 }
 events.OUTGOING_SPELL_DAMAGE = { message = "Hit %a", scrollArea = "Custom outgoing" }
 events.INCOMING_DAMAGE = { message = "Taken %a", scrollArea = "Custom incoming" }
 events.INCOMING_DAMAGE_CRIT = nil
@@ -968,6 +969,23 @@ for _, forever in ipairs({ false, true }) do
 		assert(bleed[2] == "Tick |cFFff0000%s|r" and bleed[4] == opaque,
 			"restricted physical DoT lost its red amount or opaque value")
 
+		-- Given a player chooses cyan for bleeds.
+		local savedBleedColor = rawget(profile, "bleed")
+		profile.bleed = { colorR = 0, colorG = 1, colorB = 1 }
+
+		-- When readable and opaque physical ticks reach the same profile.
+		Out(42, 1, { who = "you", spell = 123, tick = true })
+		Advance(0.31)
+		local readableBleed = displayed[#displayed]
+		Out(opaque, 1, { who = "you", tick = true })
+		Advance(0.31)
+		bleed = displayed[#displayed]
+
+		-- Then both damage numbers use the chosen color.
+		assert(readableBleed[2] == "Tick |cFF00ffff42|r"
+			and bleed[2] == "Tick |cFF00ffff%s|r" and bleed[4] == opaque,
+			"physical DoT ignored its profile color")
+
 		-- When school colors are disabled, the event supplies the color.
 		profile.damageSchoolColorsDisabled = true
 		Out(opaque, 1, { who = "you", tick = true })
@@ -979,6 +997,7 @@ for _, forever in ipairs({ false, true }) do
 			and bleed[2] == "Tick %s" and bleed[4] == opaque,
 			"physical DoT color ignored the school-color opt-out")
 		profile.damageSchoolColorsDisabled = false
+		profile.bleed = savedBleedColor
 		issecretvalue = secretCheck
 		events.OUTGOING_SPELL_DOT.message = savedDotMessage
 

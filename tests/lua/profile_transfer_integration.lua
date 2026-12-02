@@ -415,11 +415,17 @@ for _, forever in ipairs({ false, true }) do
 		"buff removal notification did not say faded")
 	assert(type(profiles.ExportProfile) == "function",
 		"profile facade has no ExportProfile action")
+	local bleed = profiles.currentProfile.bleed
+	assert(bleed and bleed.colorR == 1 and bleed.colorG == 0 and bleed.colorB == 0,
+		"existing profile did not inherit the default red bleed color")
 
 	-- When supported General and area settings are configured and exported.
 	profiles.SetOption(nil, "partialColoringDisabled", true)
 	profiles.SetOption(nil, "damageColoringDisabled", true)
 	profiles.SetOption(nil, "damageSchoolColorsDisabled", true)
+	profiles.SetOption("bleed", "colorR", 0)
+	profiles.SetOption("bleed", "colorG", 1)
+	profiles.SetOption("bleed", "colorB", 1)
 	profiles.SetOption("scrollAreas.Incoming", "skillIconsDisabled", true)
 	profiles.SetOption("scrollAreas.Incoming", "offsetX", -320)
 	profiles.SetOption("scrollAreas.IncomingPet", "offsetX", -400)
@@ -521,6 +527,9 @@ assert(profiles.currentProfile.auraSettings["name:Arcane Intellect"].fontSize ==
 assert(profiles.currentProfile.auraSettings["17"].message == "Aura %sl")
 assert(profiles.currentProfile.damageColoringDisabled)
 assert(profiles.currentProfile.damageSchoolColorsDisabled == true)
+local bleed = profiles.currentProfile.bleed
+assert(bleed.colorR == 0 and bleed.colorG == 1 and bleed.colorB == 1,
+	"profile transfer lost the custom bleed color")
 assert(profiles.currentProfile.scrollAreas.Incoming.skillIconsDisabled)
 assert(MSBTProfiles_SavedVarsPerChar.currentProfileName == "Portable")
 assert(updates == updateCount + 2)
