@@ -906,7 +906,7 @@ for _, forever in ipairs({ false, true }) do
 		local savedFrost, savedShadow = profile.frost, profile.shadow
 		local savedStacking = profile.stackSimilarHits
 		local keys = { "OUTGOING_SPELL_DAMAGE", "OUTGOING_SPELL_DAMAGE_CRIT",
-			"OUTGOING_SPELL_DOT", "PET_OUTGOING_SPELL_DAMAGE",
+			"OUTGOING_SPELL_DOT", "OUTGOING_SPELL_DOT_CRIT", "PET_OUTGOING_SPELL_DAMAGE",
 			"PET_OUTGOING_SPELL_DOT",
 			"PET_OUTGOING_SPELL_DAMAGE_CRIT", "OUTGOING_DAMAGE",
 			"OUTGOING_DAMAGE_CRIT", "PET_OUTGOING_DAMAGE",
@@ -931,6 +931,9 @@ for _, forever in ipairs({ false, true }) do
 			{ school = 32, color = "ff00ff", who = "you", crit = true },
 			{ school = 32, color = "ff00ff", who = "you", tick = true },
 			{ school = 16, color = "0000ff", who = "pet" },
+			{ school = 1, color = "ff0000", who = "you", tick = true },
+			{ school = 1, color = "ff0000", who = "you", tick = true, crit = true },
+			{ school = 1, color = "ff0000", who = "pet", tick = true },
 		}) do
 			Out(42, case.school, { who = case.who, spell = 123,
 				tick = case.tick }, case.crit)
@@ -940,6 +943,44 @@ for _, forever in ipairs({ false, true }) do
 				== "Hit |cFF" .. case.color .. "42|r (Spell 123)",
 				"outgoing school color missing or applied to spell name")
 		end
+
+		-- Given a periodic hit without a known school.
+		-- When it reaches the outgoing display.
+		Out(42, nil, { who = "you", spell = 123, tick = true })
+		Advance(0.31)
+
+		-- Then it keeps its event color.
+		assert(displayed[#displayed][2] == "Hit 42 (Spell 123)",
+			"a DoT with no known school was colored as a bleed")
+
+		-- Given a confirmed physical tick with an opaque amount and no spell ID.
+		local opaque, secretCheck = {}, issecretvalue
+		local savedDotMessage = events.OUTGOING_SPELL_DOT.message
+		events.OUTGOING_SPELL_DOT.message = "Tick %a"
+		issecretvalue = function(value) return value == opaque end
+
+		-- When it reaches the restricted outgoing display.
+		Out(opaque, 1, { who = "you", tick = true })
+		Advance(0.31)
+
+		-- Then the number is red and the original amount reaches native formatting.
+		local bleed = displayed[#displayed]
+		assert(bleed[2] == "Tick |cFFff0000%s|r" and bleed[4] == opaque,
+			"restricted physical DoT lost its red amount or opaque value")
+
+		-- When school colors are disabled, the event supplies the color.
+		profile.damageSchoolColorsDisabled = true
+		Out(opaque, 1, { who = "you", tick = true })
+		Advance(0.31)
+
+		-- Then the restricted amount has no color markup.
+		bleed = displayed[#displayed]
+		assert(bleed[1] == events.OUTGOING_SPELL_DOT
+			and bleed[2] == "Tick %s" and bleed[4] == opaque,
+			"physical DoT color ignored the school-color opt-out")
+		profile.damageSchoolColorsDisabled = false
+		issecretvalue = secretCheck
+		events.OUTGOING_SPELL_DOT.message = savedDotMessage
 
 		-- Given old disabled flags or an unknown school.
 		for _, mode in ipairs({ "global", "school", "unknown" }) do
