@@ -49,6 +49,7 @@ Combat\HealSpells.lua
 Combat\Mine.lua
 Combat\Spells.lua
 Combat\Healing.lua
+Combat\PaladinHealing.lua
 Combat\WindfuryInference.lua
 Combat\DamageShields.lua
 Combat\Reader.lua

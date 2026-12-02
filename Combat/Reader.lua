@@ -323,22 +323,9 @@ local function Beat(kind, school, now)
     return tick
 end
 
-local function OnUnitCombat(unit, event, flag, amount, school)
-    if not ns.Text(unit) then return end
-    local record = Describe(event, flag, amount, school)
-    if not record then return end
-    local router = Router()
-    if not router then return end
-    local now = Now()
+local function PresentUnitCombat(router, unit, record, flag, now, snapshot)
     if unit == "player" or unit == "pet" then
         if unit == "pet" then record.pet = true end
-        -- 0.3.49: heals on you, so a hit that gave you its amount in the
-        -- same moment reads as a drain (ns.DecideHit).
-        if unit == "player" and record.event == "heal" and ns.Number(amount, 1) then
-            local heals = reader.playerHeals
-            while heals[1] and (now - heals[1].at > 1 or #heals > 16) do table.remove(heals, 1) end
-            heals[#heals + 1] = { at = now, amount = amount }
-        end
         if record.event == "damage" or record.event == "heal" then
             record.tick = Beat((unit == "pet" and "pet" or "") .. record.event, record.school, now)
         end
@@ -353,9 +340,13 @@ local function OnUnitCombat(unit, event, flag, amount, school)
                 and ns.EventAvailable("COMBAT_LOG_MESSAGE") then
                 -- The first tick has no cadence yet. Wait for a log line
                 -- so both displays can use its classification and spell.
-                ns.Timer.After(LATE_LINE, function()
+                if snapshot and snapshot.waited then
                     PresentForeverLocalHeal(router, record, unit, now)
-                end)
+                else
+                    C_Timer.After(LATE_LINE, function()
+                        PresentForeverLocalHeal(router, record, unit, now)
+                    end)
+                end
                 return
             end
             -- A heal can arrive before its cast succeeds in the same frame.
@@ -377,11 +368,12 @@ local function OnUnitCombat(unit, event, flag, amount, school)
     end
     local key, token
     if unit == "target" then
-        if record.event == "heal" then
+        if not snapshot and record.event == "heal" then
             local pet = UnitIsUnit("target", "pet")
             if ns.Bool(pet) and pet then return end
         end
-        key, token = ns.TargetKey(), "target"
+        if snapshot then key = snapshot.key else key = ns.TargetKey() end
+        token = "target"
         -- Death can remove the target before its final damage report.
         -- Keep this fallback out of TargetKey so new casts cannot use it.
         if not key and record.event == "damage" then
@@ -389,12 +381,18 @@ local function OnUnitCombat(unit, event, flag, amount, school)
         end
         if not key then return end
     elseif unit:match("^nameplate%d+$") then
-        if not reader.plates[unit] or unit == reader.targetPlate then return end
+        if snapshot then
+            if not snapshot.key then return end
+        elseif not reader.plates[unit] or unit == reader.targetPlate then
+            return
+        end
         -- 0.6.3: your pet's own plate (a Succubus's): its hits come as
         -- "pet" too, and a miss on it had taken your swing's line.
-        local pet = UnitIsUnit(unit, "pet")
-        if ns.Bool(pet) and pet then return end
-        key, token = PlateKey(unit), unit
+        if not snapshot then
+            local pet = UnitIsUnit(unit, "pet")
+            if ns.Bool(pet) and pet then return end
+        end
+        key, token = snapshot and snapshot.key or PlateKey(unit), unit
         record.plate = unit
     else
         return
@@ -420,6 +418,34 @@ local function OnUnitCombat(unit, event, flag, amount, school)
         return
     end
     ns.DecideHit(hit, nil)
+end
+
+local function PresentUnmatchedPaladinHeal(router, heal, now)
+    PresentUnitCombat(router, heal.unit, heal.record, nil, now, heal)
+end
+
+local function OnUnitCombat(unit, event, flag, amount, school)
+    if not ns.Text(unit) then return end
+    local record = Describe(event, flag, amount, school)
+    local router = Router()
+    if not record or not router then return end
+    local now = Now()
+    -- Keep drain evidence synchronous even while the heal waits for its cast.
+    if unit == "player" and record.event == "heal" and ns.Number(amount, 1) then
+        local heals = reader.playerHeals
+        while heals[1] and (now - heals[1].at > 1 or #heals > 16) do table.remove(heals, 1) end
+        heals[#heals + 1] = { at = now, amount = amount }
+    end
+    if record.event == "heal" and ns.QueuePaladinHeal and ns.CanTrackPaladinHeals() then
+        local key, priority
+        if unit == "target" then
+            key = ns.TargetKey()
+        elseif unit ~= reader.targetPlate and reader.plates[unit] then
+            key, priority = PlateKey(unit), 1
+        end
+        if ns.QueuePaladinHeal(unit, record, now, PresentUnmatchedPaladinHeal, key, priority) then return end
+    end
+    PresentUnitCombat(router, unit, record, flag, now)
 end
 
 -- line: true when a line of yours came in the hit's frame, false when none
@@ -2950,6 +2976,11 @@ local function OnLogMessage(text, r, g, b, order)
     if ns.Public(text) and text == nil then return end
     local now = Now()
     local source, kind = LineSource(r, g, b)
+    if ns.paladinHealDebug and ns.PaladinHealPending and (ns.PaladinHealPending(now) or kind == "heal" or kind == "hot") then
+        local shape = not ns.Text(text) and "restricted"
+            or (text:find("|K", 1, true) and "wrapped" or "public")
+        ns.PaladinHealTrace("log", nil, ("%s %s %s"):format(source, kind or "untyped", shape))
+    end
     local line = { at = now, source = source, kind = kind,
         targetContext = ns.TargetKey() }
     if line.source == "mine" then reader.sawGrey = true end
