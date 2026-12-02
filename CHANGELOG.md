@@ -1,5 +1,15 @@
 # Changelog
 
+## v12.063
+
+- Outgoing bleed ticks use red damage numbers by default. Change the
+  color for your profile under **Damage Colors → Bleed**.
+- On Forever, show a generic bleed icon for confirmed, unnamed physical
+  ticks while wearing three pieces of Bloodmail Regalia.
+- On Forever, show the Searing Totem icon on confirmed, isolated Fire
+  hits when the active slot identifies Searing or a recent cast
+  supplies the icon while the slot is restricted.
+
 ## v12.062
 
 - On Forever, show seal icons for Paladin Holy damage when MSBT can match
