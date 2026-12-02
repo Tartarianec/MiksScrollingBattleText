@@ -681,12 +681,16 @@ function ns.DecideHit(hit, line, restrict)
     if result.shield and record.event == "damage" then
         result.procSpell = ShieldSpell(hit.at, record.school)
     end
-    if line == true and restrict == "direct" and kind == "damage"
+    if line == true and kind == "damage"
         and result.who == "you" and not result.spell and not result.procSpell
-        and not result.ambiguous and not result.melee and not result.tick
+        and not result.ambiguous and not result.melee
         and not result.drain and not result.shield then
-        record.inferredProcIcon = ConfirmedSwingProcIcon(hit)
-            or ConfirmedSummonProcIcon(hit)
+        if restrict == "direct" and not result.tick then
+            record.inferredProcIcon = ConfirmedSwingProcIcon(hit)
+                or ConfirmedSummonProcIcon(hit)
+        elseif restrict == "tick" and result.tick and GearProcs then
+            record.inferredProcIcon = GearProcs.PeriodicIcon(record.school)
+        end
     end
     TagProcCandidate(result, hit.at, record.school, hit.key)
     record.result = result

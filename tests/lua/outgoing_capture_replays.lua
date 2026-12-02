@@ -4,7 +4,7 @@ MikSBT = { Components = {},
     Compatibility = { Client = { isForever = true } } }
 dofile("API/RestrictedValue.lua")
 for _, file in ipairs({ "Context", "Classes/Druid", "Classes/Hunter", "Classes/Mage",
-    "Classes/Paladin", "Classes/Shaman", "Classes/Warrior",
+    "Classes/Paladin", "Classes/Shaman", "Classes/Warrior", "GearProcs",
     "Helpers", "SpellCatalog", "Mine",
     "Spells", "Healing", "Reader" }) do
     dofile("Combat/" .. file .. ".lua")
@@ -1630,6 +1630,52 @@ Replay("a seal icon stays with its own readable damage", function()
     assert(displayed[2].text == "32" and displayed[2].icon == nil)
 
     UnitClass, GetWeaponEnchantInfo = previousClass, previousEnchant
+end)
+
+Replay("Bloodmail's bleed icon follows the equipped set across classes", function()
+    -- Given Bloodmail equipped on a Hunter.
+    local previousClass, previousItem = UnitClass, C_Item
+    local equipped = { [14611] = true, [14615] = true, [14616] = true }
+    C_Item = { IsEquippedItem = function(item) return equipped[item] == true end }
+    UnitClass = function() return "Hunter", "HUNTER" end
+    local start = Start()
+    local bleed, shadow = Amount(), Amount()
+
+    -- When confirmed periodic Physical and Shadow damage arrive without a cast.
+    Line("tick")
+    Hit(bleed)
+    At(start + 1)
+    Line("tick")
+    Hit(shadow, "target", 32)
+    At(start + 2)
+
+    -- Then only the bleed shows the artwork and its spell ID remains unknown.
+    assert(Displayed(bleed) == 1 and Displayed(shadow) == 1)
+    assert(Record(bleed).tick and not Record(bleed).spell)
+    assert(displayed[1].amount == bleed and displayed[1].icon == "icon-772"
+        and displayed[1].spell == nil, "Hunter wearing Bloodmail had no bleed icon")
+    assert(displayed[2].amount == shadow and displayed[2].icon == nil)
+
+    -- Given a Shaman with a different three-piece combination.
+    UnitClass = function() return "Shaman", "SHAMAN" end
+    equipped = { [14612] = true, [14614] = true, [14615] = true }
+    Start()
+    local shamanBleed = Amount()
+
+    -- When a confirmed bleed arrives, then another after removing a piece.
+    Line("tick")
+    Hit(shamanBleed)
+    At(now + 1)
+    equipped[14615] = nil
+    local withoutSet = Amount()
+    Line("tick")
+    Hit(withoutSet)
+    At(now + 1)
+
+    -- Then the icon follows the three-piece bonus as soon as equipment changes.
+    assert(Displayed(shamanBleed) == 1 and Displayed(withoutSet) == 1)
+    assert(displayed[1].icon == "icon-772" and displayed[2].icon == nil)
+    UnitClass, C_Item = previousClass, previousItem
 end)
 
 Replay("an active Searing Totem decorates only isolated direct Fire hits", function()
